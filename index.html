@@ -2257,7 +2257,7 @@ Adhiii ♡
 // ENVELOPE IS ALWAYS OPEN FOR PREVIEW
 // =================================
 
-const TEST_MODE = true;
+const TEST_MODE = false;
 
 // =================================
 // PAGE SWITCH
@@ -2279,8 +2279,19 @@ function showPage(id) {
 // =================================
 // OPEN ENVELOPE
 // =================================
+// Unlock only on January 1 at midnight (India time)
+
+// Unlock on January 1, 2027 at midnight (India time)
+const envelopeUnlockTime =
+  new Date("2027-01-01T00:00:00+05:30").getTime();
 
 function openLetter() {
+
+  if (!TEST_MODE && Date.now() < envelopeUnlockTime) {
+  document.getElementById("waitingText").textContent =
+    "New year apo dha dii open pannanum😚🤍";
+  return;
+}
 
   const envelope = document.getElementById("envelope");
 
@@ -2834,7 +2845,6 @@ let micRequestToken = 0;
 let micNoiseFloor = 0;
 let micCalibrationFrames = 0;
 let micBlowFrames = 0;
-let micFrequencyData;
 
 async function startMic() {
   if (micActive || candleBlown) return;
@@ -2843,10 +2853,6 @@ async function startMic() {
   const micButton = document.getElementById("micBtn");
 
   try {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error("microphone-unsupported");
-    }
-
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -2871,9 +2877,8 @@ async function startMic() {
     }
 
     analyser = audioContext.createAnalyser();
-    analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = .12;
-    micFrequencyData = new Float32Array(analyser.frequencyBinCount);
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = .08;
 
     microphone = audioContext.createMediaStreamSource(micStream);
     microphone.connect(analyser);
@@ -2894,15 +2899,7 @@ async function startMic() {
     stopMic();
     micButton.disabled = false;
     micButton.textContent = "BLOW CANDLES ";
-    if (!window.isSecureContext) {
-      status.innerText = "Open this page over HTTPS to use your microphone.";
-    } else if (error.message === "microphone-unsupported") {
-      status.innerText = "This browser cannot access the microphone. Try opening the page in Safari or Chrome.";
-    } else if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
-      status.innerText = "Allow microphone access in your browser settings, then tap to try again.";
-    } else {
-      status.innerText = "Microphone is unavailable. Check your browser permissions, then tap to try again.";
-    }
+    status.innerText = "Microphone is unavailable. Allow access, then tap to try again.";
   }
 }
 
@@ -2922,7 +2919,6 @@ function stopMic() {
   }
   audioContext = null;
   analyser = null;
-  micFrequencyData = null;
   const micButton = document.getElementById("micBtn");
   if (micButton && !candleBlown) {
     micButton.disabled = false;
@@ -2942,40 +2938,21 @@ function detectBlow() {
   for (const sample of waveform) sumSquares += sample * sample;
   const volume = Math.sqrt(sumSquares / waveform.length);
 
-  if (micCalibrationFrames < 18) {
+  if (micCalibrationFrames < 24) {
     micNoiseFloor += (volume - micNoiseFloor) / (micCalibrationFrames + 1);
     micCalibrationFrames++;
     requestAnimationFrame(detectBlow);
     return;
   }
 
-  // Wind from a close breath has sustained energy and usually more low
-  // frequency content than a short click or other sharp ambient sound.
-  analyser.getFloatFrequencyData(micFrequencyData);
-  const binWidth = audioContext.sampleRate / analyser.fftSize;
-  let lowEnergy = 0;
-  let totalEnergy = 0;
-  for (let i = 1; i < micFrequencyData.length; i++) {
-    const frequency = i * binWidth;
-    if (frequency > 8000) break;
-    const db = micFrequencyData[i];
-    if (!Number.isFinite(db)) continue;
-    const energy = Math.pow(10, db / 10);
-    totalEnergy += energy;
-    if (frequency <= 1600) lowEnergy += energy;
-  }
-  const lowFrequencyRatio = totalEnergy > 0 ? lowEnergy / totalEnergy : 0;
-  const volumeThreshold = Math.max(.01, Math.min(.045, micNoiseFloor * 2.4));
-  const loudBreath = volume > volumeThreshold && lowFrequencyRatio > .38;
-  const veryStrongBreath = volume > volumeThreshold * 1.8;
-
-  if (loudBreath || veryStrongBreath) {
+  const volumeThreshold = Math.max(.012, Math.min(.04, micNoiseFloor * 1.7));
+  if (volume > volumeThreshold) {
     micBlowFrames++;
   } else {
     micBlowFrames = Math.max(0, micBlowFrames - 1);
   }
 
-  if (micBlowFrames >= 9) {
+  if (micBlowFrames >= 4) {
     blowCandles();
     return;
   }
