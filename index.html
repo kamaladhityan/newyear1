@@ -2622,7 +2622,7 @@ function openMemoryAlbum(album) {
   album.files.forEach((filename, index) => {
     const figure = document.createElement("figure");
     figure.className = "memory-photo";
-    const source = encodeURI(`${album.folder}/${filename}`);
+    const source = encodeURI(filename);
 
     if (/\.mp4$/i.test(filename)) {
       const video = document.createElement("video");
